@@ -1,8 +1,8 @@
 # kgateway tooling program
 
-**Last updated:** 2026-11-27
+**Last updated:** 2026-11-29
 
-Three projects build kgateway operator tooling. Each has its own roadmap and agent sessions. This file is the source of truth for what crosses repo boundaries: exported contracts, dependency edges, order of work and program-level decisions. Per-repo detail stays in each repo.
+Several projects build kgateway operator tooling. Each has its own roadmap and agent sessions. This file is the source of truth for what crosses repo boundaries: exported contracts, dependency edges, order of work and program-level decisions. Per-repo detail stays in each repo.
 
 ## Components
 
@@ -15,6 +15,40 @@ Three projects build kgateway operator tooling. Each has its own roadmap and age
 | snellius-demo | [DuncanDoyle/snellius-demo](https://github.com/DuncanDoyle/snellius-demo) | Installs kgateway, Snellius and sample use cases on any cluster, optionally with Keycloak and secure mode; walkthrough scenarios, each with its verified expected findings (P-007) | installs the latest Snellius chart by default; check its README at each Snellius release |
 
 **Final home:** the CLI moves into [kgateway-dev/kgateway](https://github.com/kgateway-dev/kgateway). The UI's home is open. Libraries may live outside kgateway until a consumer moves.
+
+### Component roles
+
+Each component knows what it is for, what it owns and what it leaves to others. "Ownership" below assigns each concern to one owner. A phase design that moves a responsibility from one component to another needs a program decision first.
+
+**xdsview**
+- **For:** reading an Envoy config dump and saying what Envoy runs: listeners, filter chains, routes and the effective filter chain per route.
+- **Owns:** the parser and snapshot, occurrence IDs, the effective chain, the provenance contract (`provenance.Compose`), the kgateway module with its Envoy-to-Gateway-API name mapping (P-001), and the proxy-side convergence evidence, such as a missing RDS route config (E14).
+- **Not its job:** health verdicts, policy semantics, cluster state, an end-user UI. The core works on a dump only; live `krp` may list route names for attribution.
+- **Shape:** a Go library with a stdlib-only core. `krp` is its reference CLI and TUI for development and demos, not an end-user product.
+
+**Snellius**
+- **For:** the operator's view of kgateway environments: is it healthy, where does traffic go, what applies here. It reads Gateway API objects and their status, controller metrics and proxy evidence, and works without xDS.
+- **Owns:** the findings engine and its checks (KGWUI codes), the computed views, the declared-policy model (`pkg/policy`), and every long-running way to run that engine:
+  1. the web UI, live in a cluster, with per-user visibility in secure mode (D-085);
+  2. bundle mode: one kgwctl bundle, without cluster access, with its own authorization model (planned, E16);
+  3. the remote MCP server and the shared read-only MCP tool set (planned, D-089);
+  4. findings metrics for alerting (planned, Snellius Phase 11). Either an opt-in, protected findings listener on the web UI deployment, or the headless `snellius-agent`: a separate command and image with the same engine and no web UI, API, sign-in or MCP, for clusters where the UI may not be installed. One publisher per monitored scope: if both run, only the agent publishes. Snellius ships tested example alert rules. The user's metrics platform evaluates rules, keeps history and sends notifications.
+- **Not its job:** changing the cluster (read-only, D-001), alert evaluation and notifications, kgateway translation, Envoy parsing, capturing bundles.
+- **Shape:** a Go backend with a React UI, and a versioned Go library under `pkg/` that kgwctl and downstream builds import (D-003).
+
+**kgwctl**
+- **For:** answers in a terminal and in scripts: `get`, `describe`, `check` (one-shot, or observing for a bounded time with `check --live`), `proxy routes`, capturing a support bundle and analysing one.
+- **Owns:** the command set and its output (text, and the versioned JSON and YAML envelope), the support bundle format, its capture and its redaction (E16), the live xDS convergence verdict per proxy pod (E14, kgwctl#13), and `pkg/cli` for downstream CLI builds.
+- **Not its job:** long-running processes. It has no daemon, no exporter and no metrics endpoint; continuous signals are Snellius's (`snellius-agent`). Health findings come from the Snellius engine, which it runs in-process (E2, E3, E8). Envoy parsing comes from xdsview.
+- **Shape:** a single binary that talks to the cluster directly (P-004). Its final home is kgateway-dev/kgateway.
+
+**snellius.dev**: Snellius's user documentation and website. A Snellius change that users can see updates the site in the same release (P-006).
+
+**snellius-demo**: installs kgateway and Snellius with sample use cases. Its walkthrough scenarios and their verified expected findings are shared test input; a release that changes a scenario's findings updates its expectations (P-007).
+
+**kgateway-tooling** (this repo): the program record. No code.
+
+**Downstream builds**: builds outside the public repos, on public seams only: Snellius extensions (D-003), kgwctl `pkg/cli`, and xdsview modules. A module that extends kgateway attribution wraps the kgateway module (D-023). Other control planes have their own modules (P-002, P-010). This file names downstream builds only generically.
 
 ## Contracts
 
@@ -251,15 +285,21 @@ Applies to xdsview, kgwctl, Snellius and every downstream build with its own lis
 |---|---|---|
 | Policy resolution and translation | kgateway controller (upstream) | everyone, read-only |
 | Declared state: resources, targetRefs, status | Snellius `pkg/cache`, `objects`, `explore` | kgwctl (E2, E7) |
-| Reading ancestor conditions into findings | Snellius `pkg/health` | kgwctl `check` (E3, E8) |
-| Envoy name → Gateway API ref; decoding `merge.*` and `route_source` metadata (no other decoder) | xdsview `origin` (P-001); the kgateway module from Phase 9 (P-010) | Snellius (E5, and M-1's optional cross-check), kgwctl (E5, E7) |
-| Runtime filter chain (execution) | xdsview `chain` (E11); module-free from Phase 9 (P-010) | kgwctl, Snellius (E4) |
-| Field→filter attribution, labelled | xdsview `chain` (E13); the kgateway module and composition from Phase 9 (P-010) | kgwctl, Snellius (E4) |
-| Product modules for other control planes | their downstream owners (P-002, P-010) | their own callers |
+| Findings (KGWUI codes), including reading ancestor conditions | Snellius `pkg/health` and the engine | Snellius UI, bundle mode and findings metrics; kgwctl `check` (E3, E8) |
+| What Envoy runs, from a config dump: parse, snapshot, effective chain | xdsview core (E11, E15); module-free (P-010) | kgwctl, Snellius (E4) |
+| Envoy name → Gateway API ref; decoding `merge.*` and `route_source` metadata (no other decoder); field→filter attribution, labelled | the xdsview kgateway module, composed through `provenance` (P-001, P-010, E13, E15) | Snellius (E5, and M-1's optional cross-check), kgwctl (E5, E7) |
+| Product modules for other control planes; modules that extend kgateway attribution | their downstream owners (P-002, P-010); an extension wraps the kgateway module (D-023) | their own callers |
 | Registered mirrors | the project named in the register | — |
-| Findings, including future convergence findings | Snellius `pkg/health` | kgwctl `check` |
+| Live xDS convergence verdict per proxy pod and subscription | kgwctl (E14, kgwctl#13), on xdsview's proxy evidence | operators. Snellius keeps an optional proxy-only comparison. A bundle leaves convergence `unknown` |
 | Convergence data capture | kgwctl Phase 4 bundle (proxy side, controller metrics); the investigation (controller snapshots on kind) | the investigation |
-| Convergence investigation | xdsview session | program (E14) |
+| Convergence investigation | xdsview session (done, E14) | program (E14) |
+| Live, interactive view of a cluster | Snellius web UI | operators |
+| One-shot and bounded answers in a terminal or script | kgwctl | operators, CI |
+| Support bundle: format, capture, redaction | kgwctl (E16 contract) | kgwctl `bundle analyze`, Snellius bundle mode |
+| Offline bundle analysis (planned, E16) | kgwctl `bundle analyze` (text, versioned JSON, per-replica xdsview output); Snellius bundle mode and its authorization. Where the shared bundle reader lives is open (Phase 4c design). Both use manifest coverage and separate capture-time evidence from what is recomputed offline | operators |
+| Continuous findings signals for alerting (planned, Snellius Phase 11) | Snellius: findings listener on the web UI deployment, or the headless `snellius-agent`; one publisher per monitored scope | the user's metrics platform: rules, history, notifications |
+| MCP tool set, visibility and audit contract; remote MCP host | Snellius (D-089) | agents |
+| Local stdio MCP host | a downstream CLI build on kgwctl `pkg/cli` (E10, kgwctl D-023) | agents |
 | Upstream asks | the owner decides what is filed | — |
 
 ## Upstream kgateway dependencies
