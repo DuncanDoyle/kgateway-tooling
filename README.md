@@ -45,8 +45,9 @@ flowchart LR
 
   agent -. "findings as metrics" .-> metrics
   ui -. "optional findings metrics" .-> metrics
+  cluster -- "reads with the user's kubeconfig" --> cli
   cli -- "captures" --> bundle
-  bundle -- "bundle analyze" --> cli
+  bundle -. "bundle analyze (planned)" .-> cli
   bundle -.-> offline
   eng -.-> offline
 ```

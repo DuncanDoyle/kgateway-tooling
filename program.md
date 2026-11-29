@@ -33,18 +33,18 @@ Each component knows what it is for, what it owns and what it leaves to others. 
   2. bundle mode: one kgwctl bundle, without cluster access, with its own authorization model (planned, E16);
   3. the remote MCP server and the shared read-only MCP tool set (planned, D-089);
   4. findings metrics for alerting (planned, Snellius Phase 11). Either an opt-in, protected findings listener on the web UI deployment, or the headless `snellius-agent`: a separate command and image with the same engine and no web UI, API, sign-in or MCP, for clusters where the UI may not be installed. One publisher per monitored scope: if both run, only the agent publishes. Snellius ships tested example alert rules. The user's metrics platform evaluates rules, keeps history and sends notifications.
-- **Not its job:** changing the cluster (read-only, D-001), alert evaluation and notifications, kgateway translation, Envoy parsing, capturing bundles.
+- **Not its job:** changing the cluster (read-only: no cluster writes, D-001; the opt-in route tester may send test traffic through a Gateway, D-064), alert evaluation and notifications, kgateway translation to xDS (controller rules it repeats go through the mirror register, such as M-1), Envoy parsing, capturing bundles.
 - **Shape:** a Go backend with a React UI, and a versioned Go library under `pkg/` that kgwctl and downstream builds import (D-003).
 
 **kgwctl**
-- **For:** answers in a terminal and in scripts: `get`, `describe`, `check` (one-shot, or observing for a bounded time with `check --live`), `proxy routes`, capturing a support bundle and analysing one.
-- **Owns:** the command set and its output (text, and the versioned JSON and YAML envelope), the support bundle format, its capture and its redaction (E16), the live xDS convergence verdict per proxy pod (E14, kgwctl#13), and `pkg/cli` for downstream CLI builds.
-- **Not its job:** long-running processes. It has no daemon, no exporter and no metrics endpoint; continuous signals are Snellius's (`snellius-agent`). Health findings come from the Snellius engine, which it runs in-process (E2, E3, E8). Envoy parsing comes from xdsview.
+- **For:** answers in a terminal and in scripts, with the command set in the kgwctl roadmap: among others `get`, `describe`, `check` (one-shot, or observing for a bounded time with `check --live`), `proxy routes`, `proxy dump`, `version` and capturing a support bundle. Planned: `bundle analyze` (Phase 4c, E16) and `analyze -f` (Phase 5).
+- **Owns:** the command set and its output (text, and the versioned JSON and YAML envelope), the support bundle format, its capture and its redaction (E16), the live xDS convergence verdict per proxy pod (planned, E14, kgwctl#13), and `pkg/cli` for downstream CLI builds.
+- **Not its job:** a daemon, an exporter or a metrics endpoint; continuous signals are Snellius's (`snellius-agent`). Health findings come from the Snellius engine, which it runs in-process (E2, E3, E8). Envoy parsing comes from xdsview.
 - **Shape:** a single binary that talks to the cluster directly (P-004). Its final home is kgateway-dev/kgateway.
 
-**snellius.dev**: Snellius's user documentation and website. A Snellius change that users can see updates the site in the same release (P-006).
+**snellius.dev**: Snellius's user documentation and website. It owns the user docs, user-facing release notes, install commands and versions, home page copy and screenshots, and SEO. Finding texts are edited in Snellius (`docs/findings.md`) and synced to the site; API and extension changes stay in Snellius's upgrade notes, which the site links. A Snellius change that users can see updates the site after the release is out, and the release is not done until the site is live (P-006).
 
-**snellius-demo**: installs kgateway and Snellius with sample use cases. Its walkthrough scenarios and their verified expected findings are shared test input; a release that changes a scenario's findings updates its expectations (P-007).
+**snellius-demo**: installs kgateway and Snellius with sample use cases. Its walkthrough scenarios and their verified expected findings are shared test input: Snellius walks through and reviews its UI with them, kgwctl tests `check` against them (P-007). A Snellius or kgateway release that changes a scenario's findings updates its expectations, and each verified entry names both versions.
 
 **kgateway-tooling** (this repo): the program record. No code.
 
