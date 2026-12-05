@@ -23,7 +23,6 @@ flowchart LR
   subgraph live["Live, in the cluster"]
     ui["Snellius web UI"]
     agent["snellius-agent<br/>headless, no UI<br/>(planned, Phase 11)"]
-    mcp["Snellius MCP<br/>(planned)"]
   end
 
   cli["kgwctl<br/>one-shot CLI"]
@@ -38,7 +37,6 @@ flowchart LR
 
   eng --> ui
   eng -.-> agent
-  eng -.-> mcp
   eng -- "runs in-process" --> cli
   xds -- "proxy routes" --> cli
   xds -. "runtime filter chain (Phase 12)" .-> ui
