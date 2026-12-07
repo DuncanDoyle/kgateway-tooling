@@ -1,3 +1,8 @@
 go.work
 go.work.sum
 local.md
+# Local agent scratch and session helpers; never part of the program record.
+.agents-tmp/
+sessions.conf
+open-sessions.sh
+resume_claude_session
